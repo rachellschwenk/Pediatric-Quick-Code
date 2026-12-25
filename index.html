@@ -1445,7 +1445,7 @@
     let calculationCount = 0;
     let selectedCategory = "__all__";
 
-    // Add approved presets here: { name, categories, doseRate, doseUnit, maxDose, maxDoseUnit, concentration, concentrationUnit, infusionTime, preparationDetails }.
+    // Add approved presets here: { name, categories, doseRate, doseUnit, maxDose, maxDoseUnit, maxDoseAtWeight, concentration, concentrationUnit, infusionTime, preparationDetails }.
     // Unit properties determine the displayed dose, maximum, concentration, and result units.
     // infusionTime is reference text only and does not affect calculations.
     const MEDICATION_CATEGORIES = ["Cardiac", "Emergency", "Sedation", "Seizure", "Reversal"];
@@ -1548,8 +1548,8 @@
     categories: ["Emergency"],
     doseRate: 0.5, // Replace with approved g/kg/dose value
     doseUnit: "g/kg",
-    maxDose: 250, // Optional, in mL
-    maxDoseUnit: "mL",
+    maxDose: 25, // Optional, in g
+    maxDoseUnit: "g",
     concentration: .10, // Optional, in mg/mL
     concentrationUnit: "g/ml (10%)",
     infusionTime: "Over at least 1 min"
@@ -1572,10 +1572,11 @@
     doseUnit: "mg/kg",
     maxDose: 1, // Optional, in mg
     maxDoseUnit: "mg",
+    maxDoseAtWeight: 70,
     concentration: 0.1, // Optional, in mg/mL
     concentrationUnit: "mg/mL",
     infusionTime: "rapid push",
-    highAlertMessage: "Use full vial for >70kg"
+    preparationDetails: "Use full vial in >70kg"
   },
   {
     name: "Epinephrine ETT",
@@ -1594,12 +1595,13 @@
     categories: ["Emergency"],
     doseRate: 1, // Replace with approved mg/kg/dose value
     doseUnit: "mcg/kg",
-    maxDose: 100, // Optional, in mg
+    maxDose: 100, // Optional, in mcg
     maxDoseUnit: "mcg",
+    maxDoseAtWeight: 70,
     concentration: 10, // Optional, in mg/mL
     concentrationUnit: "mcg/mL",
     infusionTime: "rapid push",
-    highAlertMessage: "Use full vial for >70kg"
+    preparationDetails: "Use full vial in >70kg"
   },
   {
     name: "Etomidate",
@@ -1970,10 +1972,13 @@
         message = "Maximum must be greater than 0";
       } else if (weight > 0 && doseRate > 0) {
         amount = weight * doseRate;
+        const maxDoseAtWeight = Number(card.dataset.maxDoseAtWeight);
+        const useMaxDose = maxDoseInput !== "" && Number(maxDoseInput) > 0 &&
+          maxDoseAtWeight > 0 && weight >= maxDoseAtWeight;
         if (maxDoseInput !== "" && Number(maxDoseInput) > 0) {
-          amount = Math.min(amount, Number(maxDoseInput));
+          amount = useMaxDose ? Number(maxDoseInput) : Math.min(amount, Number(maxDoseInput));
         }
-        const capped = maxDoseInput !== "" && weight * doseRate > Number(maxDoseInput);
+        const capped = useMaxDose || (maxDoseInput !== "" && weight * doseRate > Number(maxDoseInput));
         message = `${formatAmount(amount)} ${amountUnit}${capped ? " (max applied)" : ""}`;
         amountResult.dataset.capped = capped ? "true" : "false";
       }
@@ -2066,6 +2071,7 @@
         doseUnitLabel.textContent = preset.doseUnit || "mg/kg/dose";
         maxInput.value = preset.maxDose || "";
         maxDoseUnitLabel.textContent = preset.maxDoseUnit || "mg";
+        card.dataset.maxDoseAtWeight = preset.maxDoseAtWeight || "";
         concentrationInput.value = preset.concentration || "";
         concentrationUnitLabel.textContent = preset.concentrationUnit || "mg/mL";
         card.dataset.hideConcentration = preset.hideConcentration ? "true" : "false";
