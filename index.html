@@ -1145,7 +1145,7 @@
 
     <aside class="notice" aria-label="Clinical safety notice">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>
-      <p>For calculation support only. Enter doses and maximums from an approved clinical reference; this tool does not recommend or verify a medication regimen. Dose, maximum, and concentration labels are display-only; calculations use mg/kg/dose, mg, and mg/mL respectively. Independently confirm the result, units, concentration, and patient-specific factors before administration.</p>
+      <p>For calculation support only. Enter doses and maximums from an approved clinical reference; this tool does not recommend or verify a medication regimen. Dose, maximum, and concentration values and labels must match the approved source units. Independently confirm the result, units, concentration, and patient-specific factors before administration.</p>
     </aside>
   </main>
 
@@ -1162,13 +1162,13 @@
       </header>
       <div class="result" aria-live="polite">
         <div class="result-item">
-          <span class="result-label">Calculated amount per dose (mg)</span>
+          <span class="result-label amount-label">Calculated amount per dose</span>
           <div class="amount-result result-value empty-result">
             <span class="amount-result-value">Enter weight and dose</span>
             <small class="amount-rate-result"></small>
           </div>
         </div>
-        <div class="result-item">
+        <div class="result-item volume-result-item">
           <span class="result-label">Volume per dose</span>
           <div class="volume-result result-value empty-result">Add concentration</div>
         </div>
@@ -1186,7 +1186,7 @@
               <label class="dose-label">Dose (<span class="dose-unit-label">mg/kg/dose</span>)</label>
               <input class="dose-input" type="number" min="0.000001" step="any" inputmode="decimal" placeholder="e.g. 10">
             </div>
-            <div class="field">
+            <div class="field concentration-field">
               <label class="concentration-label">Concentration (<span class="concentration-unit-label">mg/mL</span>)</label>
               <input class="concentration-input" type="number" min="0.000001" step="any" inputmode="decimal" placeholder="e.g. 20">
             </div>
@@ -1446,7 +1446,7 @@
     let selectedCategory = "__all__";
 
     // Add approved presets here: { name, categories, doseRate, doseUnit, maxDose, maxDoseUnit, concentration, concentrationUnit, infusionTime, preparationDetails }.
-    // Unit properties change display labels only; calculations use mg/kg/dose, mg, and mg/mL.
+    // Unit properties determine the displayed dose, maximum, concentration, and result units.
     // infusionTime is reference text only and does not affect calculations.
     const MEDICATION_CATEGORIES = ["Cardiac", "Emergency", "Sedation", "Seizure", "Reversal"];
     const PRELOADED_MEDICATIONS = [
@@ -1546,12 +1546,12 @@
   {
     name: "Dextrose",
     categories: ["Emergency"],
-    doseRate: 5, // Replace with approved mg/kg/dose value
-    doseUnit: "mL/kg",
-    maxDose: 250, // Optional, in mg
+    doseRate: 0.5, // Replace with approved g/kg/dose value
+    doseUnit: "g/kg",
+    maxDose: 250, // Optional, in mL
     maxDoseUnit: "mL",
-    concentration: 10, // Optional, in mg/mL
-    concentrationUnit: "%",
+    concentration: .10, // Optional, in mg/mL
+    concentrationUnit: "g/ml (10%)",
     infusionTime: "Over at least 1 min"
   },
   {
@@ -1616,11 +1616,11 @@
   {
     name: "Fentanyl",
     categories: ["Sedation"],
-    doseRate: 1, // Replace with approved mg/kg/dose value
+    doseRate: 1, // Replace with approved mcg/kg/dose value
     doseUnit: "mcg/kg",
     maxDose: 100, // Optional, in mcg
     maxDoseUnit: "mcg",
-    concentration: 50, // Optional, in mg/mL
+    concentration: 50, // Optional, in mcg/mL
     concentrationUnit: "mcg/mL",
     infusionTime: "slow push over 3-5 minutes",
     highAlertMessage: "May give same dose Intranasally"
@@ -1798,6 +1798,7 @@
     doseUnit: "mL/kg",
     maxDose: 500, // Optional, in mg
     maxDoseUnit: "mL",
+    hideConcentration: true,
     infusionTime: "Typically over 10 min"
   },
   {
@@ -1949,10 +1950,19 @@
       const doseRate = Number(card.querySelector(".dose-input").value);
       const maxDoseInput = card.querySelector(".max-input").value;
       const concentration = Number(card.querySelector(".concentration-input").value);
+      const doseUnit = card.querySelector(".dose-unit-label").textContent.trim();
+      const amountUnit = doseUnit.split("/")[0] || "mg";
       const amountResult = card.querySelector(".amount-result");
       const amountValue = card.querySelector(".amount-result-value");
       const amountRate = card.querySelector(".amount-rate-result");
       const volumeResult = card.querySelector(".volume-result");
+      const volumeResultItem = card.querySelector(".volume-result-item");
+      const amountLabel = card.querySelector(".amount-label");
+
+      amountLabel.textContent = `Calculated amount per dose (${amountUnit})`;
+      if (card.dataset.hideConcentration === "true") {
+        volumeResultItem.hidden = true;
+      }
 
       let message = "Enter weight and dose";
       let amount = null;
@@ -1964,11 +1974,11 @@
           amount = Math.min(amount, Number(maxDoseInput));
         }
         const capped = maxDoseInput !== "" && weight * doseRate > Number(maxDoseInput);
-        message = `${formatAmount(amount)} mg${capped ? " (max applied)" : ""}`;
+        message = `${formatAmount(amount)} ${amountUnit}${capped ? " (max applied)" : ""}`;
         amountResult.dataset.capped = capped ? "true" : "false";
       }
       amountValue.textContent = message;
-      amountRate.textContent = amount !== null ? `(${formatAmount(doseRate)} mg/kg/dose)` : "";
+      amountRate.textContent = amount !== null ? `(${formatAmount(doseRate)} ${doseUnit})` : "";
       amountResult.classList.toggle("empty-result", amount === null);
 
       let volumeMessage = weight > 0 ? "Add concentration" : "";
@@ -1992,6 +2002,8 @@
       const maxDoseUnitLabel = card.querySelector(".max-dose-unit-label");
       const concentrationInput = card.querySelector(".concentration-input");
       const concentrationUnitLabel = card.querySelector(".concentration-unit-label");
+      const concentrationField = card.querySelector(".concentration-field");
+      const volumeResultItem = card.querySelector(".volume-result-item");
       const infusionTimeInput = card.querySelector(".infusion-time-input");
       const infusionTimeField = card.querySelector(".infusion-time-field");
       const infusionTimeToggle = card.querySelector(".infusion-time-toggle");
@@ -2056,6 +2068,9 @@
         maxDoseUnitLabel.textContent = preset.maxDoseUnit || "mg";
         concentrationInput.value = preset.concentration || "";
         concentrationUnitLabel.textContent = preset.concentrationUnit || "mg/mL";
+        card.dataset.hideConcentration = preset.hideConcentration ? "true" : "false";
+        concentrationField.hidden = preset.hideConcentration === true;
+        volumeResultItem.hidden = preset.hideConcentration === true;
         infusionTimeInput.value = preset.infusionTime || "";
         preparationInput.value = preset.preparationDetails || "";
         highAlertInput.value = preset.highAlertMessage || "";
