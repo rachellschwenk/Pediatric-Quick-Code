@@ -923,6 +923,8 @@
       background: var(--result-bg);
     }
 
+    .result.has-diluent { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
     .result-item { min-width: 0; }
 
     .result-label {
@@ -1022,6 +1024,7 @@
       .regimen-core .field label { font-size: 9px; }
       .regimen-additional { grid-template-columns: 1fr; }
       .result { gap: 8px; padding-right: 12px; padding-left: 12px; }
+      .result.has-diluent { grid-template-columns: 1fr; }
       .result-value { font-size: 20px; }
       .dose-settings summary { padding-right: 12px; padding-left: 12px; }
     }
@@ -1171,6 +1174,10 @@
         <div class="result-item volume-result-item">
           <span class="result-label">Volume per dose</span>
           <div class="volume-result result-value empty-result">Add concentration</div>
+        </div>
+        <div class="result-item diluent-result-item" hidden>
+          <span class="result-label">Diluent to add</span>
+          <div class="diluent-result result-value empty-result"></div>
         </div>
       </div>
       <p class="high-alert-message" hidden role="note"><strong>High-alert: </strong><span class="high-alert-copy"></span></p>
@@ -1445,9 +1452,10 @@
     let calculationCount = 0;
     let selectedCategory = "__all__";
 
-    // Add approved presets here: { name, categories, doseRate, doseUnit, maxDose, maxDoseUnit, maxDoseAtWeight, concentration, concentrationUnit, infusionTime, preparationDetails }.
+    // Add approved presets here: { name, categories, doseRate, doseUnit, maxDose, maxDoseUnit, maxDoseAtWeight, concentration, concentrationUnit, diluentVolumeMultiplier, diluentName, infusionTime, preparationDetails }.
     // Unit properties determine the displayed dose, maximum, concentration, and result units.
     // infusionTime is reference text only and does not affect calculations.
+    // diluentVolumeMultiplier is mL of diluent per mL drawn, based on the preparation details.
     const MEDICATION_CATEGORIES = ["Cardiac", "Emergency", "Sedation", "Seizure", "Reversal"];
     const PRELOADED_MEDICATIONS = [
         {
@@ -1520,7 +1528,9 @@
     concentrationUnit: "mg/mL",
     infusionTime: "5-10 minutes. Do not exceed 100mg/min except in emergencies.",
     highAlertMessage: "Dilute to 20mg/mL. Preferred for Peripheral Access.",
-    preparationDetails: "Dilute to 20mg/mL with D5W or NS"
+    preparationDetails: "Dilute to 20mg/mL with D5W or NS",
+    diluentVolumeMultiplier: 4,
+    diluentName: "D5W or NS"
   },
   {
     name: "Calcium Gluconate PREMIX BAG",
@@ -1650,7 +1660,9 @@
     concentrationUnit: "mgPE/mL",
     infusionTime: "10-30 minutes",
     highAlertMessage: "Must dilute. Not recommended in < 2 months. Phenobarbital 20mg/kg alternative.",
-    preparationDetails: "Dilute to 10mgPE/mL in D5W or NS"
+    preparationDetails: "Dilute to 10mgPE/mL in D5W or NS",
+    diluentVolumeMultiplier: 4,
+    diluentName: "D5W or NS"
   },
   {
     name: "Ketamine",
@@ -1790,6 +1802,8 @@
     maxDoseUnit: "mEq",
     concentration: 1, // Optional, in mg/mL
     concentrationUnit: "mEq/mL",
+    diluentVolumeMultiplier: 1,
+    diluentName: "SWFI or D5W",
     infusionTime: "In Code Blue, push. Otherwise, over 5 minutes",
     highAlertMessage: "Dilute doses 1:1 with SWFI or D5W"
   },
@@ -1836,6 +1850,8 @@
     concentrationUnit: "mg/mL",
     infusionTime: "max 100mg/min",
     preparationDetails: "Dilute to 20mg/ml with NS",
+    diluentVolumeMultiplier: 4,
+    diluentName: "NS",
     highAlertMessage: "For IV, must dilute. May apply undiluted topically."
   },
   {
@@ -1959,6 +1975,7 @@
       const amountRate = card.querySelector(".amount-rate-result");
       const volumeResult = card.querySelector(".volume-result");
       const volumeResultItem = card.querySelector(".volume-result-item");
+      const diluentResult = card.querySelector(".diluent-result");
       const amountLabel = card.querySelector(".amount-label");
 
       amountLabel.textContent = `Calculated amount per dose (${amountUnit})`;
@@ -1992,6 +2009,19 @@
       }
       volumeResult.textContent = volumeMessage;
       volumeResult.classList.toggle("empty-result", amount === null || concentration <= 0);
+
+      const diluentVolumeMultiplier = Number(card.dataset.diluentVolumeMultiplier);
+      if (diluentVolumeMultiplier > 0 && card.dataset.diluentName) {
+        let diluentMessage = weight > 0 ? "Enter weight and dose" : "";
+        if (amount !== null && concentration > 0) {
+          const diluentVolume = amount / concentration * diluentVolumeMultiplier;
+          diluentMessage = `${formatAmount(diluentVolume)} mL ${card.dataset.diluentName}`;
+        } else if (weight > 0 && concentration <= 0) {
+          diluentMessage = "Add concentration";
+        }
+        diluentResult.textContent = diluentMessage;
+        diluentResult.classList.toggle("empty-result", amount === null || concentration <= 0);
+      }
     }
 
     function addCalculation(preset = null, isPreloaded = false) {
@@ -2009,6 +2039,8 @@
       const concentrationUnitLabel = card.querySelector(".concentration-unit-label");
       const concentrationField = card.querySelector(".concentration-field");
       const volumeResultItem = card.querySelector(".volume-result-item");
+      const diluentResultItem = card.querySelector(".diluent-result-item");
+      const result = card.querySelector(".result");
       const infusionTimeInput = card.querySelector(".infusion-time-input");
       const infusionTimeField = card.querySelector(".infusion-time-field");
       const infusionTimeToggle = card.querySelector(".infusion-time-toggle");
@@ -2072,6 +2104,10 @@
         maxInput.value = preset.maxDose || "";
         maxDoseUnitLabel.textContent = preset.maxDoseUnit || "mg";
         card.dataset.maxDoseAtWeight = preset.maxDoseAtWeight || "";
+        card.dataset.diluentVolumeMultiplier = preset.diluentVolumeMultiplier || "";
+        card.dataset.diluentName = preset.diluentName || "";
+        diluentResultItem.hidden = !(preset.diluentVolumeMultiplier > 0 && preset.diluentName);
+        result.classList.toggle("has-diluent", !diluentResultItem.hidden);
         concentrationInput.value = preset.concentration || "";
         concentrationUnitLabel.textContent = preset.concentrationUnit || "mg/mL";
         card.dataset.hideConcentration = preset.hideConcentration ? "true" : "false";
